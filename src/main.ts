@@ -30,6 +30,22 @@ type AvailableUpdate = NonNullable<Awaited<ReturnType<typeof import('@tauri-apps
 let availableUpdate: AvailableUpdate | null = null;
 let checkingUpdate = false;
 el('app-version').textContent = `v${__APP_VERSION__}`;
+if (!('switch' in HTMLInputElement.prototype)) {
+  const customControl = input('custom-control');
+  customControl.setAttribute('role', 'switch');
+  customControl.dataset.switchFallback = '';
+}
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e: PointerEvent, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', e => { pressedOutside = outside(e, dialog); });
+    dialog.addEventListener('pointerup', e => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+  }
+}
 let dragging: { index: number; pointerId: number; dx: number; dy: number } | null = null;
 let chartWidth = 760;
 let chartHeight = 300;
@@ -64,19 +80,19 @@ function draw() {
   chart.replaceChildren();
   chart.setAttribute('viewBox', `0 0 ${chartWidth} ${chartHeight}`);
   for (const t of [20, 40, 60, 80, 100]) {
-    chart.append(svg('line', { x1: x(t), x2: x(t), y1: top, y2: y(0), class: 'grid' }));
-    const text = svg('text', { x: x(t), y: y(0) + 24, 'text-anchor': 'middle' }); text.textContent = `${t} °C`; chart.append(text);
+    chart.append(svg('line', { x1: x(t), x2: x(t), y1: top, y2: y(0), class: 'grid', 'aria-hidden': 'true' }));
+    const text = svg('text', { x: x(t), y: y(0) + 24, 'text-anchor': 'middle', 'aria-hidden': 'true' }); text.textContent = `${t} °C`; chart.append(text);
   }
   for (const speed of [0, 25, 50, 75, 100]) {
-    chart.append(svg('line', { x1: left, x2: x(100), y1: y(speed), y2: y(speed), class: 'grid' }));
-    const text = svg('text', { x: left - 10, y: y(speed) + 4, 'text-anchor': 'end' }); text.textContent = `${speed}%`; chart.append(text);
+    chart.append(svg('line', { x1: left, x2: x(100), y1: y(speed), y2: y(speed), class: 'grid', 'aria-hidden': 'true' }));
+    const text = svg('text', { x: left - 10, y: y(speed) + 4, 'text-anchor': 'end', 'aria-hidden': 'true' }); text.textContent = `${speed}%`; chart.append(text);
   }
   chart.append(svg('g', { id: 'zero-region' }), svg('polyline', { id: 'curve-line', class: 'curve' }));
   draft?.curve.forEach((_, index) => {
     chart.append(svg('circle', { id: `point-${index}`, r: 6, class: 'point' }));
     const hit = svg('circle', { id: `hit-${index}`, r: 24, class: 'hit', 'data-point': index, tabindex: 0, role: 'button' });
     hit.addEventListener('keydown', event => {
-      if (!(event instanceof KeyboardEvent) || !draft || pending || state?.manual) return;
+      if (!(event instanceof KeyboardEvent) || !draft || pending || state?.manual || !state?.ready) return;
       const p = draft.curve[index];
       const step = event.shiftKey ? 5 : 1;
       const keys: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
@@ -105,7 +121,7 @@ function renderCurve() {
     }
     const hit = chart.querySelector(`#hit-${index}`)!;
     hit.setAttribute('aria-label', `Point ${index + 1}: ${p.temperature} °C, ${p.speed}% fan speed. Left/right: temperature. Up/down: fan speed.`);
-    hit.setAttribute('aria-disabled', String(pending || !!state?.manual));
+    hit.setAttribute('aria-disabled', String(pending || !!state?.manual || !state?.ready));
     chart.querySelector(`#point-${index}`)!.classList.toggle('active-point', dragging?.index === index);
   });
   const region = chart.querySelector('#zero-region')!; region.replaceChildren();
@@ -135,11 +151,13 @@ function fields() {
     const box = document.createElement('div'); box.className = 'point-fields';
     for (const key of ['temperature', 'speed'] as const) {
       const label = document.createElement('label'); label.textContent = key === 'temperature' ? 'Temp (°C)' : 'Fan (%)';
-      const field = document.createElement('input'); field.type = 'number'; field.value = String(p[key]);
+      const field = document.createElement('input'); field.type = 'number'; field.id = `point-${index}-${key}`; field.inputMode = 'numeric'; field.value = String(p[key]);
+      label.htmlFor = field.id;
       const limits = state?.curve_info;
       field.min = String(key === 'speed' && index === 4 ? 100 : Math.max(key === 'temperature' ? 20 : 20, limits?.minimum[index][key] ?? 20));
       field.max = String(key === 'temperature' && index === 4 ? Math.min(85, limits?.maximum[index][key] ?? 85) : limits?.maximum[index][key] ?? 100);
       field.step = '1'; field.setAttribute('aria-label', `Point ${index + 1}, ${key === 'temperature' ? 'temperature in degrees Celsius' : 'fan speed in percent'}`);
+      field.setAttribute('aria-invalid', 'false');
       field.dataset.index = String(index); field.dataset.key = key;
       field.addEventListener('input', () => { p[key] = field.valueAsNumber; changed(); renderCurve(); });
       label.append(field); box.append(label);
@@ -324,9 +342,22 @@ async function exportSettings() {
   finally { pending = false; controls(); }
 }
 
+function confirmReplaceDraft(): Promise<boolean> {
+  const dialog = el<HTMLDialogElement>('import-confirm');
+  dialog.returnValue = '';
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const confirmed = dialog.returnValue === 'confirm';
+      dialog.returnValue = '';
+      resolve(confirmed);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 async function importSettings() {
   if (!draft || pending || state?.manual) return;
-  if (dirty && !window.confirm('Replace unsaved changes with the imported settings?')) return;
+  if (dirty && !(await confirmReplaceDraft())) return;
   pending = true; localError = null; controls();
   el('backup-feedback').textContent = 'Choosing a settings file…';
   try {
@@ -356,7 +387,10 @@ async function importSettings() {
 let updateStatusTimer: number | undefined;
 function hideUpdateStatus() {
   window.clearTimeout(updateStatusTimer);
-  el<HTMLDivElement>('update-status').hidden = true;
+  const status = el<HTMLDivElement>('update-status');
+  const restoreFocus = status.contains(document.activeElement);
+  status.hidden = true;
+  if (restoreFocus) el('update-button').focus();
 }
 function showUpdateStatus(message: string, progress?: { value: number; max: number }, options?: { notes?: string; autoHideMs?: number }) {
   window.clearTimeout(updateStatusTimer);
@@ -559,5 +593,27 @@ async function start() {
     input('autostart').disabled = false;
   } catch (e) { localError = `Desktop connection unavailable: ${e}`; controls(); }
 }
+const supportsUserInvalid = CSS.supports('selector(:user-invalid)');
+const touchedFields = new WeakMap<HTMLInputElement, { interacted: boolean; blurred: boolean }>();
+function syncFieldValidity(target: EventTarget | null, phase: 'blur' | 'change' | 'input') {
+  if (!(target instanceof HTMLInputElement) || target.type !== 'number') return;
+  if (supportsUserInvalid) {
+    target.setAttribute('aria-invalid', String(target.matches(':user-invalid')));
+    return;
+  }
+  const fieldState = touchedFields.get(target) ?? { interacted: false, blurred: false };
+  if (phase === 'blur') fieldState.blurred = true;
+  else fieldState.interacted = true;
+  touchedFields.set(target, fieldState);
+  if (fieldState.blurred && fieldState.interacted) {
+    const invalid = !target.validity.valid;
+    target.classList.toggle('user-invalid-fallback', invalid);
+    target.setAttribute('aria-invalid', String(invalid));
+  }
+}
+document.addEventListener('blur', e => syncFieldValidity(e.target, 'blur'), true);
+document.addEventListener('change', e => syncFieldValidity(e.target, 'change'), true);
+document.addEventListener('input', e => syncFieldValidity(e.target, 'input'));
+
 void start();
 setInterval(() => { if (state && stale()) update(state); }, 3000);

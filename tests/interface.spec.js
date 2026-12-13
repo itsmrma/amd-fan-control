@@ -199,8 +199,12 @@ test('imports JSON settings into the draft without applying them', async ({ page
     };
   });
   await page.getByRole('spinbutton', { name: 'Point 2, fan speed in percent', exact: true }).fill('45');
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Import settings…' }).click();
+  const confirmDialog = page.getByRole('dialog', { name: 'Replace unsaved changes?' });
+  await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog.getByRole('button', { name: 'Keep current draft' })).toBeFocused();
+  await confirmDialog.getByRole('button', { name: 'Replace draft' }).click();
+  await expect(confirmDialog).toBeHidden();
   await expect(page.locator('#backup-feedback')).toContainText('Imported settings');
   await expect(page.getByRole('spinbutton', { name: 'Point 1, temperature in degrees Celsius', exact: true })).toHaveValue('35');
   await expect(page.getByRole('combobox', { name: 'Curve temperature' })).toHaveValue('hotspot');
@@ -452,3 +456,61 @@ for (const pkg of ['deb', 'rpm']) {
     await expect(page.getByRole('button', { name: 'Check for updates' })).toBeEnabled();
   });
 }
+
+test('cancelling import confirmation keeps the unsaved draft and restores focus', async ({ page }) => {
+  const importButton = page.getByRole('button', { name: 'Import settings…' });
+  const speedField = page.getByRole('spinbutton', { name: 'Point 2, fan speed in percent', exact: true });
+  await speedField.fill('45');
+
+  await importButton.click();
+  const confirmDialog = page.getByRole('dialog', { name: 'Replace unsaved changes?' });
+  await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog.getByRole('button', { name: 'Keep current draft' })).toBeFocused();
+  await confirmDialog.getByRole('button', { name: 'Keep current draft' }).click();
+  await expect(confirmDialog).toBeHidden();
+  await expect(importButton).toBeFocused();
+
+  await importButton.click();
+  await expect(confirmDialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmDialog).toBeHidden();
+  await expect(importButton).toBeFocused();
+
+  await expect(speedField).toHaveValue('45');
+  expect(await page.evaluate(() => window.calls.includes('import_config'))).toBe(false);
+});
+
+test('exposes top-level landmarks, switch semantics, progress label, and dismiss focus return', async ({ page }) => {
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('main')).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+  await expect(page.locator('#custom-control')).toHaveAttribute('switch', '');
+  await expect(page.getByRole('switch', { name: 'Use custom fan curve' })).toBeVisible();
+
+  await page.route('**/node_modules/.vite/deps/@tauri-apps_plugin-updater.js*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export const check=async()=>({version:"0.1.0-alpha.9",body:"",downloadAndInstall:async(cb)=>{cb({event:"Started",data:{contentLength:100}});cb({event:"Progress",data:{chunkLength:50}});await new Promise(()=>{});}});',
+  }));
+  const updateButton = page.locator('#update-button');
+  await updateButton.click();
+  await expect(updateButton).toHaveText('Install v0.1.0-alpha.9');
+
+  const dismissButton = page.getByRole('button', { name: 'Dismiss update message' });
+  await dismissButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#update-status')).toBeHidden();
+  await expect(updateButton).toBeFocused();
+
+  await updateButton.click();
+  await expect(page.getByRole('progressbar', { name: /Downloading the signed update/ })).toBeVisible();
+});
+
+test('synchronizes aria-invalid with user interaction on numeric thresholds', async ({ page }) => {
+  const threshold = page.getByRole('spinbutton', { name: 'When curve speed is below' });
+  await expect(threshold).toHaveAttribute('aria-invalid', 'false');
+  await threshold.fill('10');
+  await threshold.blur();
+  await expect(threshold).toHaveAttribute('aria-invalid', 'true');
+  await threshold.fill('25');
+  await expect(threshold).toHaveAttribute('aria-invalid', 'false');
+});
