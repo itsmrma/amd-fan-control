@@ -50,6 +50,16 @@ fn read_pwm_max(hwmon: &Path) -> i32 {
         .unwrap_or(255)
 }
 
+/// Checks whether the driver's `pwm1` readback matches `target_pwm`, allowing
+/// minor integer quantization (e.g. `amdgpu` round-tripping 0..=255 through 0..=100%).
+fn pwm_readback_matches(target_pwm: i32, actual_pwm: i32, pwm_max: i32) -> bool {
+    if target_pwm == 0 {
+        return actual_pwm == 0;
+    }
+    let tolerance = ((pwm_max + 99) / 100).max(2);
+    actual_pwm > 0 && actual_pwm <= pwm_max && (actual_pwm - target_pwm).abs() <= tolerance
+}
+
 fn is_writable(path: &Path) -> bool {
     fs::OpenOptions::new().write(true).open(path).is_ok()
 }
@@ -462,23 +472,31 @@ impl GpuBackend for SysfsBackend {
             let _ = self.restore_automatic();
             bail!("Driver did not retain manual PWM mode (pwm1_enable=1)");
         }
-        let write_and_verify = (|| -> Result<()> {
+        let write_and_verify = (|| -> Result<i32> {
             fs::write(&pwm1, target_pwm.to_string())
                 .with_context(|| format!("Writing PWM duty to {}", pwm1.display()))?;
-            if read_i32(&pwm1_enable) != Some(1) || read_i32(&pwm1) != Some(target_pwm) {
+            let actual_enable = read_i32(&pwm1_enable);
+            let actual_pwm = read_i32(&pwm1);
+            if actual_enable != Some(1)
+                || !actual_pwm
+                    .is_some_and(|actual| pwm_readback_matches(target_pwm, actual, pwm_max))
+            {
                 bail!(
-                    "Driver did not retain requested PWM duty (expected pwm1_enable=1, pwm1={target_pwm})"
+                    "Driver did not retain requested PWM duty (expected pwm1_enable=1, pwm1={target_pwm}, found pwm1_enable={actual_enable:?}, pwm1={actual_pwm:?})"
                 );
             }
-            Ok(())
+            Ok(actual_pwm.unwrap_or(target_pwm))
         })();
-        if let Err(err) = write_and_verify {
-            let _ = self.restore_automatic();
-            return Err(err);
-        }
+        let retained_pwm = match write_and_verify {
+            Ok(pwm) => pwm,
+            Err(err) => {
+                let _ = self.restore_automatic();
+                return Err(err);
+            }
+        };
         if let Some(selected) = &mut self.selected {
             selected.owns_manual = true;
-            selected.expected_pwm = Some(target_pwm);
+            selected.expected_pwm = Some(retained_pwm);
         }
         Ok(())
     }
@@ -1163,5 +1181,21 @@ mod tests {
         assert!(backend.apply_speed(50, false).is_err());
         assert_eq!(read_i32(&hwmon.join("pwm1_enable")), Some(2));
         assert_eq!(read_i32(&hwmon.join("pwm1")), Some(80));
+    }
+
+    #[test]
+    fn pwm_readback_allows_driver_percentage_quantization() {
+        // Exact match
+        assert!(pwm_readback_matches(92, 92, 255));
+        assert!(pwm_readback_matches(0, 0, 255));
+        // amdgpu 92 -> 36% -> 91 roundtrip
+        assert!(pwm_readback_matches(92, 91, 255));
+        // Zero RPM must stay strictly 0
+        assert!(!pwm_readback_matches(0, 1, 255));
+        // Non-zero request must not read back 0
+        assert!(!pwm_readback_matches(3, 0, 255));
+        // Large mismatch is still rejected
+        assert!(!pwm_readback_matches(92, 80, 255));
+        assert!(!pwm_readback_matches(255, 256, 255));
     }
 }
