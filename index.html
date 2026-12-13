@@ -4,24 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="text-scale" content="scale" />
     <title>AMD Fan Control</title>
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
   </head>
   <body>
-    <main>
+    <div class="app-shell">
       <header class="app-header">
         <img class="app-logo" src="/assets/icon.svg" width="44" height="44" alt="" draggable="false" />
         <div class="identity"><h1>AMD Fan Control</h1><p id="gpu-name">Connecting to GPU…</p></div>
         <span class="version" id="app-version">v0.1.0-alpha6</span>
         <button id="update-button" class="secondary update-button" type="button" title="Check GitHub for a newer signed release. If one is available, install it here.">Check for updates</button>
       </header>
+      <main>
       <div id="update-status" class="update-status" role="status" hidden>
         <div class="update-body">
           <span id="update-feedback"></span>
           <details id="update-notes" hidden><summary>Release notes</summary><p id="update-notes-text"></p></details>
         </div>
-        <progress id="update-progress" max="100" value="0" hidden></progress>
-        <button id="update-dismiss" class="update-dismiss" type="button" aria-label="Dismiss update message" title="Hide this update message. You can check for updates again at any time.">×</button>
+        <progress id="update-progress" max="100" value="0" aria-labelledby="update-feedback" hidden></progress>
+        <button id="update-dismiss" class="update-dismiss" type="button" aria-label="Dismiss update message" title="Hide this update message. You can check for updates again at any time."><span aria-hidden="true">×</span></button>
       </div>
       <div id="error" role="alert" hidden>
         <p id="error-message"></p>
@@ -37,12 +39,12 @@
         <section class="curve-panel panel" aria-labelledby="curve-title">
           <div class="section-head">
             <h2 id="curve-title">Fan curve</h2>
-            <label class="curve-source"><span class="sr-only">Curve temperature</span><select id="temperature-source" disabled aria-describedby="sensor-help"><option value="gpu">GPU temperature</option><option value="hotspot">Junction / hotspot</option><option value="firmware">Driver / firmware sensor</option></select></label>
-            <span id="mode" role="status">Initializing</span>
+            <label class="curve-source" for="temperature-source"><span class="sr-only">Curve temperature</span><select id="temperature-source" disabled aria-describedby="sensor-help"><option value="gpu">GPU temperature</option><option value="hotspot">Junction / hotspot</option><option value="firmware">Driver / firmware sensor</option></select></label>
+            <span id="mode">Initializing</span>
           </div>
           <p id="sensor-help" class="sr-only">Uses GPU temperature for the curve and Zero RPM. Hotspot protection stays active.</p>
           <div class="control-mode">
-            <label class="control-switch" title="Turn on to apply the saved custom curve. Turn off to restore the graphics driver's default fan curve and Zero RPM setting."><input type="checkbox" id="custom-control" role="switch" aria-describedby="control-help" disabled /><span>Use custom fan curve</span></label>
+            <label class="control-switch" for="custom-control" title="Turn on to apply the saved custom curve. Turn off to restore the graphics driver's default fan curve and Zero RPM setting."><input type="checkbox" id="custom-control" switch aria-describedby="control-help" disabled /><span>Use custom fan curve</span></label>
             <p id="control-help" class="hint">On: your saved curve. Off: restore driver defaults.</p>
           </div>
           <p class="hint">Drag points or enter exact values below.</p>
@@ -52,8 +54,8 @@
           <div id="points" class="points"></div>
           <p class="hint safety">Temperatures must increase; speeds cannot decrease. Reach 100% by 85 °C.</p>
           <div class="actions">
-            <button id="save" disabled title="Save the curve and all settings to this computer. Saving does not change fan control; turn on Use custom fan curve to apply it.">Save curve &amp; settings</button>
-            <button id="automatic" class="secondary" disabled title="Restore the graphics driver's default fan curve and Zero RPM setting now. Your saved custom curve is kept for later use.">Use driver defaults</button>
+            <button id="save" type="button" disabled title="Save the curve and all settings to this computer. Saving does not change fan control; turn on Use custom fan curve to apply it.">Save curve &amp; settings</button>
+            <button id="automatic" type="button" class="secondary" disabled title="Restore the graphics driver's default fan curve and Zero RPM setting now. Your saved custom curve is kept for later use.">Use driver defaults</button>
           </div>
           <p id="feedback" role="status">Waiting for the first temperature reading.</p>
         </section>
@@ -62,17 +64,17 @@
           <div class="settings">
             <fieldset class="fan-stop">
               <legend>Zero RPM</legend>
-              <label class="check" title="Allow the driver to stop the fans in the shaded temperature region while custom control is on. Firmware may keep them spinning."><input type="checkbox" id="zero-rpm" disabled /> Allow fans to stop</label>
+              <label class="check" for="zero-rpm" title="Allow the driver to stop the fans in the shaded temperature region while custom control is on. Firmware may keep them spinning."><input type="checkbox" id="zero-rpm" disabled /> Allow fans to stop</label>
               <label class="threshold-label" for="zero-threshold">When curve speed is below</label>
-              <div class="threshold-field"><input type="number" id="zero-threshold" min="21" max="60" step="1" value="25" disabled aria-describedby="zero-feedback" /><span>%</span></div>
-              <p id="zero-feedback" class="hint" role="status">Waiting for GPU capabilities.</p>
+              <div class="threshold-field"><input type="number" id="zero-threshold" min="21" max="60" step="1" value="25" inputmode="numeric" aria-invalid="false" disabled aria-describedby="zero-feedback" /><span>%</span></div>
+              <p id="zero-feedback" class="hint">Waiting for GPU capabilities.</p>
             </fieldset>
             <label for="adapter">Graphics card<select id="adapter" disabled><option value="">Select GPU</option></select></label>
             <label for="polling">Refresh interval<select id="polling" disabled><option value="1000">1 second</option><option value="2000">2 seconds</option><option value="2500" selected>2.5 seconds</option><option value="3000">3 seconds</option><option value="5000">5 seconds</option><option value="10000">10 seconds</option></select></label>
-            <label class="check" title="Start the app when you sign in. This setting takes effect immediately; custom fan control still starts off."><input type="checkbox" id="autostart" disabled /> Launch at login</label>
-            <label class="check" title="Open in the notification area instead of showing this window on the next launch. Save to keep this setting."><input type="checkbox" id="start-tray" disabled /> Start in system tray</label>
+            <label class="check" for="autostart" title="Start the app when you sign in. This setting takes effect immediately; custom fan control still starts off."><input type="checkbox" id="autostart" disabled /> Launch at login</label>
+            <label class="check" for="start-tray" title="Open in the notification area instead of showing this window on the next launch. Save to keep this setting."><input type="checkbox" id="start-tray" disabled /> Start in system tray</label>
           </div>
-          <div class="actions"><button id="save-settings" class="secondary" disabled title="Save all settings and the edited curve to this computer. This does not apply the curve to the GPU.">Save all changes</button></div>
+          <div class="actions"><button id="save-settings" type="button" class="secondary" disabled title="Save all settings and the edited curve to this computer. This does not apply the curve to the GPU.">Save all changes</button></div>
           <p id="settings-feedback" role="status"></p>
           <fieldset class="backup">
             <legend>Backup</legend>
@@ -85,8 +87,17 @@
           </fieldset>
         </aside>
       </div>
+      </main>
       <footer><span>Closing the window keeps the app in the system tray.</span><span>Quit from the tray menu to restore driver defaults.</span></footer>
-    </main>
+    </div>
+    <dialog id="import-confirm" class="confirm-dialog" closedby="any" aria-labelledby="import-confirm-title" aria-describedby="import-confirm-desc">
+      <h1 id="import-confirm-title">Replace unsaved changes?</h1>
+      <p id="import-confirm-desc">Importing settings will overwrite your unsaved curve and settings draft. Nothing is applied to the GPU until you save and turn custom control on.</p>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" value="cancel" class="secondary" autofocus title="Keep your current unsaved curve and settings draft without importing.">Keep current draft</button>
+        <button type="submit" value="confirm" title="Discard unsaved draft changes and choose a JSON settings file to import.">Replace draft</button>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
