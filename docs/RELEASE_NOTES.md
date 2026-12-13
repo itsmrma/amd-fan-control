@@ -1,12 +1,10 @@
-Windows x64 and Linux x64 alpha 6, introducing the Linux `amdgpu` sysfs backend and Linux packaging.
+Windows x64 and Linux x64 alpha 7, with Linux `amdgpu` PWM readback quantization fixes, modernized UI, and dependency updates.
 
-Changes since alpha 5:
+Changes since alpha 6:
 
-- **Linux `amdgpu` sysfs backend.** Added Linux GPU discovery and telemetry (`amdgpu` / `hwmon` sysfs), host-PWM fan curve control with StepDown smoothing, `flock` single-writer locking, automatic driver-default restoration on exit, and Zero RPM gating.
-- **Linux packaging and udev rules.** Added `.deb`, `.rpm`, and `.AppImage` builds alongside the `amd-fan-control-linux-x64-cli.tar.gz` diagnostic archive, bundling `60-amd-fan-control.rules` for non-root `hwmon` permissions and actionable permission guidance in the UI.
-- **Linux updater support.** Added signed AppImage in-app updates via the `latest.json` manifest (`linux-x86_64` and `windows-x86_64`), and package-managed update guidance for `.deb` and `.rpm` installations.
-- **OS-neutral capabilities contract and docs.** Prefactored the backend capabilities contract and UI, and added Linux backend, packaging, udev, and validation documentation.
-- Version metadata is aligned at `0.1.0-alpha6`.
+- **Linux `amdgpu` PWM readback quantization fix (#36).** Allow 1% PWM percentage quantization rounding when reading back sysfs PWM values (`0..255` hardware steps) so target verification does not false-fail.
+- **Modernized frontend UI and layout fixes (#37).** Updated the frontend styling and markup, resolved layout overlap issues, and updated npm and Cargo dependencies.
+- Version metadata is aligned at `0.1.0-alpha7`.
 
 Downloads:
 - **Windows x64:** NSIS `-setup.exe` (with `.sig`) and portable GUI/CLI ZIP.

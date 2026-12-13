@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "amd-adl"
-version = "0.1.0-alpha6"
+version = "0.1.0-alpha7"
 dependencies = [
  "anyhow",
  "cc",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "amd-fan-control"
-version = "0.1.0-alpha6"
+version = "0.1.0-alpha7"
 dependencies = [
  "amd-adl",
  "anyhow",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "fan-cli"
-version = "0.1.0-alpha6"
+version = "0.1.0-alpha7"
 dependencies = [
  "amd-adl",
  "anyhow",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "fan-core"
-version = "0.1.0-alpha6"
+version = "0.1.0-alpha7"
 dependencies = [
  "anyhow",
  "serde",
