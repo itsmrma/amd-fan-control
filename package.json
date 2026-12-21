@@ -15,9 +15,9 @@
     "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.12.6",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   }
 }
